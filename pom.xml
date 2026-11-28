@@ -50,6 +50,12 @@
 			<scope>test</scope>
 		</dependency>
 		<dependency>
+			<groupId>com.leosatdata</groupId>
+			<artifactId>sx127x-client</artifactId>
+			<version>5.0.3</version>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
 			<groupId>ru.r2cloud</groupId>
 			<artifactId>jradio</artifactId>
 			<version>1.122</version>

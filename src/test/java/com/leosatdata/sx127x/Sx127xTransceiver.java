@@ -4,11 +4,8 @@
  */
 package com.leosatdata.sx127x;
 
-import java.util.List;
 import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,7 +32,7 @@ public class Sx127xTransceiver implements Transceiver {
 	private final static Logger LOG = LoggerFactory.getLogger(Sx127xTransceiver.class);
 	private final static int MAX_FIXED_LENGTH = 2047 - 4; // 4 is for crc32
 
-	private final Sx127x impl;
+	private final Sx127xAsync impl;
 	private final Configuration config;
 
 	private TransceiverCallback callback;
@@ -44,14 +41,11 @@ public class Sx127xTransceiver implements Transceiver {
 	private TransceiverTxState tx = TransceiverTxState.OFF;
 	private TransceiverRxState rx = TransceiverRxState.OFF;
 
-	private Future<?> rxTask;
-	private Object stateLock = new Object();
-	private RxThreadState state;
 	private CommParameters rxParams;
 	private CommParameters txParams;
 	private CommParameters currentCommParameters;
 
-	public Sx127xTransceiver(Sx127x impl, Configuration config) {
+	public Sx127xTransceiver(Sx127xAsync impl, Configuration config) {
 		this.impl = impl;
 		this.config = config;
 		if (config.getBoolean("cs.sublayer.asm.prepend")) {
@@ -237,11 +231,9 @@ public class Sx127xTransceiver implements Transceiver {
 				result = impl.sx127x_set_opmod(new OpMode(sx127x_mode_t.SX127X_MODE_STANDBY, sx127x_modulation_t.SX127X_MODULATION_FSK));
 			}
 		} else if (state.equals(TransceiverTxState.CARRIER_ONLY)) {
-			stopRx();
 			setCommParameters(txParams);
 			result = impl.sx127x_set_opmod(new OpMode(sx127x_mode_t.SX127X_MODE_FSTX, sx127x_modulation_t.SX127X_MODULATION_FSK));
 		} else if (state.equals(TransceiverTxState.MODULATION)) {
-			stopRx();
 			// there is no outgoing random signal here
 		}
 		this.tx = state;
@@ -256,47 +248,12 @@ public class Sx127xTransceiver implements Transceiver {
 	@Override
 	public int setRxState(TransceiverRxState state) {
 		int result = 0;
-		if (state.equals(TransceiverRxState.OFF)) {
-			stopRx();
-		} else {
+		if (!state.equals(TransceiverRxState.OFF)) {
 			setCommParameters(rxParams);
-			startRx();
 			result = impl.sx127x_set_opmod(new OpMode(sx127x_mode_t.SX127X_MODE_RX_CONT, sx127x_modulation_t.SX127X_MODULATION_FSK));
 		}
 		this.rx = state;
 		return result;
-	}
-
-	private void startRx() {
-		state = RxThreadState.RUNNING;
-		rxTask = executor.scheduleAtFixedRate(new Runnable() {
-
-			@Override
-			public void run() {
-				List<sx127x_frame_t> frames;
-				synchronized (stateLock) {
-					if (state.equals(RxThreadState.SHUTDOWN)) {
-						return;
-					}
-					frames = impl.pull();
-				}
-				for (sx127x_frame_t cur : frames) {
-					LOG.info("{} / {} - {}", cur.getRssi(), cur.getFrequency_error(), cur.getMessage());
-					callback.onRx(Util.hexToBytes(cur.getMessage()));
-				}
-			}
-		}, 0, config.getLong("interval_clock", 1000) / 2, TimeUnit.MILLISECONDS);
-	}
-
-	private void stopRx() {
-		if (rxTask == null) {
-			return;
-		}
-		rxTask.cancel(true);
-		synchronized (stateLock) {
-			state = RxThreadState.SHUTDOWN;
-		}
-		rxTask = null;
 	}
 
 	@Override

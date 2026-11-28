@@ -66,7 +66,14 @@ public class Sx127xNode {
 			props.putAll(NodeTest.load(cur));
 		}
 		groundConfig = new Configuration(props);
-		Sx127x device = new Sx127x(groundConfig.getProperty("sx127x_port"), groundConfig.getInteger("sx127x_timeout", 0), groundConfig.getProperty("local_spacecraft_id"));
+		Sx127xAsync device = new Sx127xAsync(groundConfig.getProperty("sx127x_port"), groundConfig.getInteger("sx127x_timeout", 0), groundConfig.getProperty("local_spacecraft_id"), new Sx127xCallback() {
+
+			@Override
+			public void onFrame(sx127x_frame_t frame) {
+				LOG.info("{} / {} - {}", frame.getRssi(), frame.getFrequency_error(), frame.getMessage());
+				ground.onRx(Util.hexToBytes(frame.getMessage()));
+			}
+		});
 		groundTransceiver = new Sx127xTransceiver(device, groundConfig);
 		groundTransceiver.start();
 		groundCallback = new NodeCallback() {
